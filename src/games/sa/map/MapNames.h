@@ -50,6 +50,7 @@ namespace parallax::sa
             render::Vec2 center;
         };
 
+        std::vector<District> labels_; // extra names from assets/labels.json
         std::vector<Name> names_; // the most important ones first
         float scale_ = 0.0f;      // of the canvas that the texts were measured for
         bool fresh_ = true;       // nothing has been shown yet

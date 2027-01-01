@@ -4,10 +4,15 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <fstream>
 #include <limits>
 #include <optional>
 #include <string>
 
+#include <nlohmann/json.hpp>
+
+#include "core/Log.h"
+#include "core/Module.h"
 #include "core/render/Color.h"
 #include "games/sa/Fonts.h"
 #include "games/sa/Localization.h"
@@ -89,6 +94,39 @@ namespace parallax::sa
             return sum / std::max((area.right - area.left) * (area.bottom - area.top), 1.0f);
         }
 
+        // Extra names from assets/labels.json. "level" 1 shows from farthest away, 3 only from nearby.
+        std::vector<District> LoadLabels()
+        {
+            std::vector<District> labels;
+            std::ifstream file(AssetDirectory() / "labels.json");
+            if (!file)
+            {
+                return labels; // the file is optional
+            }
+            const nlohmann::json root = nlohmann::json::parse(file, nullptr, false);
+            if (!root.is_object() || !root.contains("labels") || !root["labels"].is_array())
+            {
+                log::Error("labels.json is damaged: ignored");
+                return labels;
+            }
+            for (const auto& item : root["labels"])
+            {
+                if (!item.is_object() || !item.contains("name") || !item["name"].is_string() || !item.contains("x") ||
+                    !item["x"].is_number() || !item.contains("y") || !item["y"].is_number())
+                {
+                    continue;
+                }
+                const int level = item.contains("level") && item["level"].is_number_integer() ? item["level"].get<int>() : 2;
+                District label;
+                label.name = item["name"].get<std::string>();
+                label.middleX = item["x"].get<float>();
+                label.middleY = item["y"].get<float>();
+                label.size = level <= 1 ? 1.0e6f : level == 2 ? 0.2e6f : 0.04e6f;
+                labels.push_back(std::move(label));
+            }
+            return labels;
+        }
+
         bool Overlap(const Rect& a, const Rect& b)
         {
             return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -106,6 +144,21 @@ namespace parallax::sa
             }
             const std::string text = district.kind == Kind::County ? localization::Upper(district.name) : district.name;
             names_.push_back({&district, text, ground.At(district.middleX, district.middleY)});
+        }
+        // Loaded again every time the map opens, so the file can be edited while the game runs.
+        labels_ = LoadLabels();
+        for (const District& label : labels_)
+        {
+            // Not a second time if the game already has this name close by.
+            const bool known = std::ranges::any_of(districts, [&](const District& district)
+            {
+                return district.name == label.name && std::abs(district.middleX - label.middleX) < 300.0f &&
+                       std::abs(district.middleY - label.middleY) < 300.0f;
+            });
+            if (!known && !fog.Hides(label.middleX, label.middleY))
+            {
+                names_.push_back({&label, label.name, ground.At(label.middleX, label.middleY)});
+            }
         }
         std::ranges::stable_sort(names_, std::ranges::greater{}, [](const Name& name) { return name.district->size; });
         scale_ = 0.0f;
