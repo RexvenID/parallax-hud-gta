@@ -168,10 +168,10 @@ namespace parallax::sa
         // The game's district and the label are the same place.
         bool SamePlace(const District& district, const District& label)
         {
-            const bool near = std::hypot(district.middleX - label.middleX, district.middleY - label.middleY) < 500.0f ||
+            const bool isClose = std::hypot(district.middleX - label.middleX, district.middleY - label.middleY) < 500.0f ||
                               std::ranges::any_of(district.areas, [&](const auto& area)
                               { return area.Contains(label.middleX, label.middleY); });
-            return near && Plain(district.name) == Plain(label.name);
+            return isClose && Plain(district.name) == Plain(label.name);
         }
 
         bool Overlap(const Rect& a, const Rect& b)
