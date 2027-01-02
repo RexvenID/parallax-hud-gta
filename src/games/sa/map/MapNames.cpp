@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <fstream>
@@ -127,6 +128,52 @@ namespace parallax::sa
             return labels;
         }
 
+        // A name without the words that don't tell two places apart, so "The Mako Span" is "Mako Span", "Blackfield
+        // Chapel" is "Blackfield Church" and "Randolph Industrial Estate" is "Randolph Industrial".
+        std::string Plain(const std::string& name)
+        {
+            std::string plain;
+            std::string word;
+            const auto add = [&]
+            {
+                if (word == "chapel")
+                {
+                    word = "church";
+                }
+                else if (word == "hwy")
+                {
+                    word = "highway";
+                }
+                if (word != "the" && word != "estate" && word != "casino")
+                {
+                    plain += word;
+                }
+                word.clear();
+            };
+            for (const char c : name)
+            {
+                if (c == ' ' || c == '-')
+                {
+                    add();
+                }
+                else if (c != '\'' && c != '.')
+                {
+                    word += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                }
+            }
+            add();
+            return plain;
+        }
+
+        // The game's district and the label are the same place.
+        bool SamePlace(const District& district, const District& label)
+        {
+            const bool near = std::hypot(district.middleX - label.middleX, district.middleY - label.middleY) < 500.0f ||
+                              std::ranges::any_of(district.areas, [&](const auto& area)
+                              { return area.Contains(label.middleX, label.middleY); });
+            return near && Plain(district.name) == Plain(label.name);
+        }
+
         bool Overlap(const Rect& a, const Rect& b)
         {
             return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -136,26 +183,26 @@ namespace parallax::sa
     void MapNames::Read(std::span<const District> districts, const map::HeightGrid& ground, const Fog& fog)
     {
         names_.clear();
+        // Loaded again every time the map opens, so the file can be edited while the game runs.
+        labels_ = LoadLabels();
         for (const District& district : districts)
         {
             if (district.kind == Kind::State || district.name.empty() || fog.Hides(district.middleX, district.middleY))
             {
                 continue;
             }
+            // A label of the file takes the place of the same name of the game. Cities and counties always stay.
+            if (district.kind != Kind::County &&
+                std::ranges::any_of(labels_, [&](const District& label) { return SamePlace(district, label); }))
+            {
+                continue;
+            }
             const std::string text = district.kind == Kind::County ? localization::Upper(district.name) : district.name;
             names_.push_back({&district, text, ground.At(district.middleX, district.middleY)});
         }
-        // Loaded again every time the map opens, so the file can be edited while the game runs.
-        labels_ = LoadLabels();
         for (const District& label : labels_)
         {
-            // Not a second time if the game already has this name close by.
-            const bool known = std::ranges::any_of(districts, [&](const District& district)
-            {
-                return district.name == label.name && std::abs(district.middleX - label.middleX) < 300.0f &&
-                       std::abs(district.middleY - label.middleY) < 300.0f;
-            });
-            if (!known && !fog.Hides(label.middleX, label.middleY))
+            if (!fog.Hides(label.middleX, label.middleY))
             {
                 names_.push_back({&label, label.name, ground.At(label.middleX, label.middleY)});
             }

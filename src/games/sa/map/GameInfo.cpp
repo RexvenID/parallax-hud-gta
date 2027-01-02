@@ -1,7 +1,6 @@
 #include "games/sa/map/GameInfo.h"
 
 #include <plugin.h>
-#include <CClock.h>
 #include <CLocalisation.h>
 #include <CMenuManager.h>
 #include <CRadar.h>
@@ -10,6 +9,7 @@
 #include <common.h>
 
 #include <algorithm>
+#include <ctime>
 #include <cstdlib>
 #include <format>
 
@@ -100,8 +100,11 @@ namespace parallax::sa::game_info
 
     std::string Time()
     {
-        return std::format("{:02}:{:02}", static_cast<int>(CClock::ms_nGameClockHours),
-                           static_cast<int>(CClock::ms_nGameClockMinutes));
+        // The clock of the computer, not the one of the game.
+        const std::time_t now = std::time(nullptr);
+        std::tm local{};
+        localtime_s(&local, &now);
+        return std::format("{:02}:{:02}", local.tm_hour, local.tm_min);
     }
 
     std::string Money()
