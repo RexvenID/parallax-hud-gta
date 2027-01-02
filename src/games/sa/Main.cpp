@@ -10,6 +10,7 @@
 
 #include "core/Crash.h"
 #include "core/Guard.h"
+#include "core/LoadedFiles.h"
 #include "core/Log.h"
 #include "core/Version.h"
 #include "core/Watch.h"
