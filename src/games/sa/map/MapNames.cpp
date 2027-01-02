@@ -171,7 +171,15 @@ namespace parallax::sa
             const bool isClose = std::hypot(district.middleX - label.middleX, district.middleY - label.middleY) < 500.0f ||
                               std::ranges::any_of(district.areas, [&](const auto& area)
                               { return area.Contains(label.middleX, label.middleY); });
-            return isClose && Plain(district.name) == Plain(label.name);
+            if (!isClose)
+            {
+                return false;
+            }
+            const std::string game = Plain(district.name);
+            const std::string own = Plain(label.name);
+            // Also "Idlewood" next to "Idlewood Flat", and the other name of the airport.
+            return own == game || own == game + "flat" || own == game + "complex" || own == game + "mall" ||
+                   own == game + "deadend" || (game == "lossantosinternational" && own == "lossantosairport");
         }
 
         bool Overlap(const Rect& a, const Rect& b)
